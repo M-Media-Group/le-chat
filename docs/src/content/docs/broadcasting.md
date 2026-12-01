@@ -36,6 +36,9 @@ Additionally, if you are using [Notifications](/notifications), the `MessageCrea
 
 Le Chat will not broadcast to the current user as they already have the message.
 
+### When the socket server is down
+Le Chat sends its events right away, not through a queue. If the broadcast fails, for example because your Pusher or Reverb server can't be reached, Le Chat reports the error to your [exception handler](https://laravel.com/docs/errors) and carries on. The message is still saved, the participant is still added, and your event listeners still run. Clients that missed the event see the change when they next load the chatroom.
+
 ## Broadcasted Events
 Refer to the [Events documentation](/events) for a list of events that are broadcasted by Le Chat. The event name will be the fully qualified class name of the event, e.g. `.Mmedia\\LeChat\\Events\\MessageCreated`. Note the starting dot that is used in Echos side.
 
