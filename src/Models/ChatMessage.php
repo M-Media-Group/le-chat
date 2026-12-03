@@ -31,7 +31,7 @@ use Mmedia\LeChat\Traits\OverwriteDeletes;
  * @property int $chatroom_id
  * @property int|null $reply_to_id
  * @property EloquentArrayObject|null $metadata
- * @property list<array{schema_version: 1, type: 'section', block_id: string, text: string}|array{schema_version: 1, type: 'actions', block_id: string, elements: list<array{type: 'button', action_id: string, text: string}>}>|null $blocks
+ * @property list<array{schema_version: 1, type: 'section', block_id: string, text: string, location?: array{latitude: float, longitude: float}}|array{schema_version: 1, type: 'actions', block_id: string, elements: list<array{type: 'button', action_id: string, text: string}>}>|null $blocks
  * @property int $version
  * @property Carbon|null $edited_at
  * @property Carbon|null $deleted_at

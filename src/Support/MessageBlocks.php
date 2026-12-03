@@ -13,7 +13,7 @@ class MessageBlocks
     {
         $rules = [
             'blocks' => ['array', 'min:1', 'max:'.config('chat.blocks.max_blocks', 50)],
-            'blocks.*' => ['required', 'array:schema_version,type,block_id,text,elements'],
+            'blocks.*' => ['required', 'array:schema_version,type,block_id,text,elements,location'],
             'blocks.*.schema_version' => ['required', 'integer', Rule::in([1])],
             'blocks.*.type' => ['required', Rule::in(['section', 'actions'])],
             'blocks.*.block_id' => ['required', 'string', 'max:255', 'distinct'],
@@ -30,6 +30,11 @@ class MessageBlocks
 
             if (($block['type'] ?? null) === 'section') {
                 $rules["blocks.{$index}.text"] = ['required', 'string', 'max:'.config('chat.blocks.max_text_length', 3000)];
+                if (array_key_exists('location', $block)) {
+                    $rules["blocks.{$index}.location"] = ['array:latitude,longitude'];
+                    $rules["blocks.{$index}.location.latitude"] = ['required', 'numeric:strict', 'between:-90,90'];
+                    $rules["blocks.{$index}.location.longitude"] = ['required', 'numeric:strict', 'between:-180,180'];
+                }
             } elseif (($block['type'] ?? null) === 'actions') {
                 $rules["blocks.{$index}.elements"] = ['required', 'array', 'min:1', 'max:50'];
             }
@@ -43,7 +48,7 @@ class MessageBlocks
 
         foreach ($blocks as $block) {
             if (($block['type'] === 'section' && array_key_exists('elements', $block)) ||
-                ($block['type'] === 'actions' && (array_key_exists('text', $block) || ! array_is_list($block['elements'])))) {
+                ($block['type'] === 'actions' && (array_key_exists('text', $block) || array_key_exists('location', $block) || ! array_is_list($block['elements'])))) {
                 throw ValidationException::withMessages(['blocks' => 'The block contains fields invalid for its type.']);
             }
             if ($block['type'] === 'actions') {

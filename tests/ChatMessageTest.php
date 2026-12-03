@@ -448,6 +448,34 @@ it('rejects duplicate block and button identifiers', function () {
     ]]))->toThrow(ValidationException::class);
 });
 
+it('stores the location of a section block and returns it to clients', function () {
+    $room = Chatroom::create(['name' => 'Rich messages']);
+    $blocks = [['schema_version' => 1, 'type' => 'section', 'block_id' => 'meeting-point', 'text' => 'Meeting point: Harbour gate',
+        'location' => ['latitude' => 66.4668, 'longitude' => -25.7712]]];
+
+    $message = $room->sendMessage('', ['blocks' => $blocks])->fresh();
+
+    expect(MessageResource::make($message)->resolve()['blocks'])->toBe($blocks)
+        ->and($message->message)->toBe('Meeting point: Harbour gate');
+});
+
+it('rejects a block location that is not a point on the map', function (array $block) {
+    $room = Chatroom::create(['name' => 'Rich messages']);
+
+    expect(fn () => $room->sendMessage('', ['blocks' => [['schema_version' => 1, 'block_id' => 'place', ...$block]]]))
+        ->toThrow(ValidationException::class);
+    expect($room->messages()->count())->toBe(0);
+})->with([
+    'latitude above 90' => [['type' => 'section', 'text' => 'Place', 'location' => ['latitude' => 90.5, 'longitude' => 0.5]]],
+    'longitude below -180' => [['type' => 'section', 'text' => 'Place', 'location' => ['latitude' => 0.5, 'longitude' => -180.5]]],
+    'coordinates as strings' => [['type' => 'section', 'text' => 'Place', 'location' => ['latitude' => '66.4', 'longitude' => '25.7']]],
+    'missing longitude' => [['type' => 'section', 'text' => 'Place', 'location' => ['latitude' => 66.4]]],
+    'unknown key' => [['type' => 'section', 'text' => 'Place', 'location' => ['latitude' => 66.4, 'longitude' => 25.7, 'accuracy' => 5]]],
+    'null' => [['type' => 'section', 'text' => 'Place', 'location' => null]],
+    'on an actions block' => [['type' => 'actions', 'location' => ['latitude' => 66.4, 'longitude' => 25.7],
+        'elements' => [['type' => 'button', 'action_id' => 'go', 'text' => 'Go']]]],
+]);
+
 it('enforces configured message block size limits', function () {
     $room = Chatroom::create(['name' => 'Rich messages']);
     config(['chat.blocks.max_payload_bytes' => 80]);

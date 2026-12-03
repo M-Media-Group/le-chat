@@ -265,6 +265,15 @@ $message = $sender->sendMessageTo($chatroom, '', messageConfiguration: [
 
 Block IDs must be unique within a message and action IDs within a block. Unsupported types and schema versions are rejected. A message may contain at most 50 blocks, each text field may contain at most 3,000 characters, and the encoded block payload may not exceed 64 KiB. When the message text is empty, the section text and button labels form its fallback. When message encryption is enabled, both the blocks and the fallback text are encrypted at rest.
 
+### A place on a map
+A section block can also carry a `location`, so your frontend can show the place on a map instead of reading it out of the text:
+
+```php
+['schema_version' => 1, 'type' => 'section', 'block_id' => 'meeting-point', 'text' => 'Meeting point: Harbour gate', 'location' => ['latitude' => 66.4668, 'longitude' => 25.7712]],
+```
+
+`latitude` and `longitude` are numbers (not strings): `latitude` from -90 to 90, `longitude` from -180 to 180. `location` is optional, and only section blocks may have it. The block still needs its `text`, because notifications and the fallback message show the text and nothing else, so write the place there too.
+
 Approval action blocks include a response-only `state` when the associated approval batch is loaded. It is not part of the stored block schema and must not be sent back in an edit.
 
 Message edits use the current `version` to prevent concurrent changes from overwriting one another. The HTTP edit route requires an active participant and an application-defined `le-chat.update-message` gate; without that gate, edits are denied. A stale version returns a conflict. PHP callers must authorize the actor before calling `updateContent`.

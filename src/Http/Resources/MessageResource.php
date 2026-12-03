@@ -98,8 +98,8 @@ class MessageResource extends JsonResource
     }
 
     /**
-     * @param  list<array{schema_version: 1, type: 'section', block_id: string, text: string}|array{schema_version: 1, type: 'actions', block_id: string, elements: list<array{type: 'button', action_id: string, text: string}>}>|null  $blocks
-     * @return list<array{schema_version: 1, type: 'section', block_id: string, text: string}|array{schema_version: 1, type: 'actions', block_id: string, elements: list<array{type: 'button', action_id: string, text: string}>, state?: string}>|null
+     * @param  list<array{schema_version: 1, type: 'section', block_id: string, text: string, location?: array{latitude: float, longitude: float}}|array{schema_version: 1, type: 'actions', block_id: string, elements: list<array{type: 'button', action_id: string, text: string}>}>|null  $blocks
+     * @return list<array{schema_version: 1, type: 'section', block_id: string, text: string, location?: array{latitude: float, longitude: float}}|array{schema_version: 1, type: 'actions', block_id: string, elements: list<array{type: 'button', action_id: string, text: string}>, state?: string}>|null
      */
     private function blocksWithApprovalState(?array $blocks): ?array
     {
