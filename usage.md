@@ -31,8 +31,8 @@ This package allows you to send messages to multiple recipients, and any models.
 -
 
 ## Requirements
-- PHP 8.0 or higher
-- Laravel 11 or higher
+- PHP 8.3 or higher
+- Laravel 12 or 13
 
 ## Installation
 You can install the package via composer:

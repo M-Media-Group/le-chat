@@ -5,8 +5,8 @@ description: Documentation for installing Le Chat.
 
 ## Prerequisites
 Before installing Le Chat, ensure you have the following prerequisites:
-- Laravel 11 or higher installed
-- PHP 8.1 or higher
+- Laravel 12 or 13 installed
+- PHP 8.3 or higher
 - Composer installed
 
 ## Installation

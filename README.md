@@ -46,8 +46,8 @@ php artisan vendor:publish --tag="chat-config"
 
 ## ✅ Requirements
 
-* PHP 8.0+
-* Laravel 11+
+* PHP 8.3+
+* Laravel 12 or 13
 
 ---
 

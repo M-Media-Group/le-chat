@@ -21,13 +21,13 @@ jobs:
       TZ: UTC
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.4'
+          php-version: '8.6'
           coverage: none
           tools: composer:v2
           extensions: mbstring, intl, pdo_sqlite, sqlite3, bcmath, gd, fileinfo
@@ -37,7 +37,7 @@ jobs:
         run: composer validate --no-check-publish --no-check-lock
 
       - name: Cache Composer downloads
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/composer/files
           key: composer-${{ runner.os }}-${{ hashFiles('composer.json') }}
@@ -70,19 +70,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ['8.4', '8.3']
-        laravel: ['12.*']
+        php: ['8.6', '8.4', '8.3']
+        laravel: ['13.*', '12.*']
         stability: [prefer-lowest, prefer-stable]
         include:
+          - laravel: 13.*
+            testbench: 11.*
           - laravel: 12.*
             testbench: 10.*
-          # - laravel: 13.*
-          #   testbench: 11.*
+        exclude:
+          - php: '8.6'
+            laravel: 12.*
 
     name: P${{ matrix.php }} - L${{ matrix.laravel }} - ${{ matrix.stability }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -105,16 +108,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: minio/minio
           ref: 7ced9663e6a791fef9dc6be798ff24cda9c730ac
           path: .minio-src
           persist-credentials: false
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: '1.25.4'
           cache-dependency-path: .minio-src/go.sum
@@ -123,7 +126,7 @@ jobs:
         run: CGO_ENABLED=0 go build -tags kqueue -trimpath -o "$GITHUB_WORKSPACE/minio" .
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.4'
+          php-version: '8.6'
           coverage: none
           tools: composer:v2
           extensions: mbstring, intl, pdo_sqlite, sqlite3, bcmath, gd, fileinfo
@@ -148,7 +151,7 @@ jobs:
       contents: write
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
