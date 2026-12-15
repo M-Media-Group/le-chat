@@ -1,7 +1,7 @@
 {
     "name": "mmedia/le-chat",
     "type": "library",
-    "version": "0.8.0",
+    "version": "0.8.1",
     "description": "Add chat functionality to your Laravel application.",
     "keywords": [
         "Michal",
@@ -26,6 +26,7 @@
     "require-dev": {
         "dedoc/scramble": "^0.13.40",
         "larastan/larastan": "^3.0",
+        "laravel-notification-channels/webpush": "^13.0",
         "laravel/ai": "^1.2",
         "laravel/pint": "^1.14",
         "league/flysystem-aws-s3-v3": "^3.0",

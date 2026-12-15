@@ -2,6 +2,11 @@
 
 All notable changes to `le-chat` will be documented in this file.
 
+## 0.8.1 - 2026-12-15
+
+- Fixes `NewMessage` web pushes failing for long messages: a message that does not fit web push's 4078-byte payload is shortened and ends with `…`.
+- Development: tests run with `laravel-notification-channels/webpush`.
+
 ## 0.8.0 - 2026-12-05
 
 - Supports Laravel 13 and PHP 8.6.

@@ -40,6 +40,8 @@ The default notification is `\Mmedia\LeChat\Notifications\NewMessage::class`, wh
 
 If you have the [`WebPush`](https://laravel-notification-channels.com/webpush/#web-push-notifications-channel-for-laravel) channel installed, the notification will automatically be sent via web-push if the participant is not connected to the chatroom via sockets. This is useful for sending notifications to users who are not currently online in the chatroom.
 
+A web push can carry at most 4078 bytes, so Le Chat shortens a long message to fit and ends it with `…`. The full message is still in the chatroom.
+
 ### Difference from the event broadcast
 The `NewMessage` notification is sent to the personal channel of each participant, while the event is broadcasted to the chatroom presence channel. This means that the notification will be sent to each participant individually, while the event is sent to the chatroom as a whole.
 

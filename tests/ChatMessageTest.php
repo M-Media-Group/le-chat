@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Minishlink\WebPush\Subscription;
+use Minishlink\WebPush\WebPush;
 use Mmedia\LeChat\Contracts\ChatParticipantInterface;
 use Mmedia\LeChat\Events\MessageCreated;
 use Mmedia\LeChat\Events\MessageUpdated;
@@ -23,7 +25,6 @@ use Mmedia\LeChat\Models\ChatParticipant;
 use Mmedia\LeChat\Models\Chatroom;
 use Mmedia\LeChat\Notifications\NewMessage;
 use Mmedia\LeChat\Traits\IsChatParticipant;
-use NotificationChannels\WebPush\WebPushMessage;
 
 /** @implements ChatParticipantInterface<ChatMessageTestParticipant> */
 class ChatMessageTestParticipant extends Model implements ChatParticipantInterface
@@ -782,9 +783,7 @@ it('uses a generic attachment preview without changing the message broadcast', f
             ->and($notification->toMail($participant)->introLines)->toContain('Unknown Sender: Attachment')
             ->and($notification->broadcastWith()['message'])->toBe('');
 
-        if (class_exists(WebPushMessage::class)) {
-            expect($notification->toWebPush($participant, null)->toArray()['body'])->toBe('Attachment');
-        }
+        expect($notification->toWebPush($participant, null)->toArray()['body'])->toBe('Attachment');
     }
 });
 
@@ -798,6 +797,33 @@ it('preserves notification text and does not query disabled files', function () 
 
     expect((new NewMessage($message, $participant))->toArray($participant)['message'])->toBe('Hello')
         ->and((new NewMessage($room->sendMessage(''), $participant))->toArray($participant)['message'])->toBe('');
+});
+
+// The web push channel JSON-encodes the message, writing each non-ASCII character as \uXXXX, and the push library
+// refuses payloads over 4078 bytes, so a long message failed the whole notification.
+it('shortens a long message to fit a web push', function () {
+    $room = Chatroom::create(['name' => 'Tour on Snæfellsnes']);
+    $sender = ChatParticipant::create([
+        'chatroom_id' => $room->getKey(),
+        'reference_id' => 'sender',
+        'display_name' => 'Guðrún',
+        'avatar_url' => 'https://bucket.example.test/avatar.jpg?X-Amz-Security-Token='.str_repeat('a', 1500),
+    ]);
+    $text = str_repeat('Við hittumst við hótelið 🚐 ', 100);
+    $subscription = new Subscription('https://push.example.test/subscription', 'key', 'auth', 'aes128gcm');
+
+    $body = function (string $message) use ($room, $sender, $subscription): string {
+        $push = (new NewMessage($room->sendMessageAs($sender, $message), $sender))->toWebPush($sender, null)->toArray();
+        (new WebPush)->queueNotification($subscription, json_encode($push, JSON_THROW_ON_ERROR));
+
+        return $push['body'];
+    };
+
+    $shortened = $body($text);
+
+    expect($shortened)->toEndWith('…')
+        ->and($text)->toStartWith(mb_substr($shortened, 0, -1))
+        ->and($body('Við hittumst við hótelið 🚐'))->toBe('Við hittumst við hótelið 🚐');
 });
 
 it('retains shared files on force deletion', function () {

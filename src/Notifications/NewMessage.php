@@ -6,6 +6,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Minishlink\WebPush\Encryption;
 use Mmedia\LeChat\Features;
 use Mmedia\LeChat\Models\ChatMessage;
 use Mmedia\LeChat\Models\ChatParticipant;
@@ -83,16 +84,41 @@ class NewMessage extends Notification implements ShouldQueue
         // Now, instantiate the WebPushMessage using its fully qualified name
         $webPushMessageClass = WebPushMessage::class;
 
-        return (new $webPushMessageClass)
+        $body = $this->preview();
+
+        $push = (new $webPushMessageClass)
             // The title is the name of the sender
             ->title(($this->message->sender->display_name ?? 'System').' in '.($this->message->chatroom->name ?? 'Chat'))
             // The icon can be a URL to an image or a path to an asset
             ->icon($this->message->sender->avatar_url ?? (config('app.url').'/icon.png'))
             // The body is the message content
-            ->body($this->preview())
+            ->body($body)
             // The action is a button that the user can click
             ->action('Open Chat', 'view_chat')
             ->lang('en');
+
+        // The channel sends the message JSON-encoded, and web push refuses payloads over MAX_PAYLOAD_LENGTH bytes.
+        // JSON escapes each non-ASCII character to six or more bytes, so keep the characters that fit by their
+        // encoded size.
+        if (strlen(json_encode($push->toArray(), JSON_THROW_ON_ERROR)) > Encryption::MAX_PAYLOAD_LENGTH) {
+            $budget = Encryption::MAX_PAYLOAD_LENGTH - strlen(json_encode($push->body('…')->toArray(), JSON_THROW_ON_ERROR));
+            $kept = '';
+
+            foreach (mb_str_split($body) as $character) {
+                // Minus the two quotes json_encode() puts around a string
+                $budget -= strlen(json_encode($character, JSON_THROW_ON_ERROR)) - 2;
+
+                if ($budget < 0) {
+                    break;
+                }
+
+                $kept .= $character;
+            }
+
+            $push->body($kept.'…');
+        }
+
+        return $push;
     }
 
     /**
