@@ -3,6 +3,7 @@
 namespace Mmedia\LeChat\Models;
 
 use Carbon\Carbon;
+use Closure;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -150,9 +151,9 @@ final class Chatroom extends Model
     }
 
     /**
-     * @return \Closure(HasMany<ChatParticipant, Chatroom>): void
+     * @return Closure(HasMany<ChatParticipant, Chatroom>): void
      */
-    private static function currentParticipantsAnd(ChatParticipantInterface $viewer): \Closure
+    private static function currentParticipantsAnd(ChatParticipantInterface $viewer): Closure
     {
         return fn (HasMany $participants) => self::constrainToCurrentParticipantsAnd($participants, $viewer);
     }
@@ -466,6 +467,41 @@ final class Chatroom extends Model
                 '=',
                 $total
             );
+    }
+
+    /**
+     * Order by the newest activity first: a new message moves its chatroom's `updated_at` forward.
+     *
+     * @param  Builder<static>  $query
+     * @return Builder<static>
+     */
+    public function scopeLatestActivityFirst(Builder $query): Builder
+    {
+        return $query->orderByDesc($query->qualifyColumn($this->getUpdatedAtColumn()))
+            ->orderByDesc($query->getModel()->getQualifiedKeyName());
+    }
+
+    /**
+     * Chatrooms whose name, or whose current participant's display name, contains the text.
+     *
+     * $orParticipants adds participant matches with orWhere(), such as names stored on your own model. They are checked
+     * in the same pass over each chatroom's participants, which is what a search spends most of its time on.
+     *
+     * @param  Builder<static>  $query
+     * @param  (Closure(Builder<ChatParticipant>): mixed)|null  $orParticipants
+     * @return Builder<static>
+     */
+    public function scopeSearch(Builder $query, string $text, ?Closure $orParticipants = null): Builder
+    {
+        $pattern = '%'.$text.'%';
+
+        return $query->where(fn (Builder $query) => $query->where($query->qualifyColumn('name'), 'like', $pattern)
+            ->orWhereHas('participants', fn (Builder $participants) => $participants->where(function (Builder $matching) use ($pattern, $orParticipants): void {
+                $matching->where('display_name', 'like', $pattern);
+                if ($orParticipants !== null) {
+                    $orParticipants($matching);
+                }
+            })));
     }
 
     /**

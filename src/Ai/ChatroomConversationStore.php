@@ -91,8 +91,7 @@ class ChatroomConversationStore extends DatabaseConversationStore
                 new ChatParticipant(['participant_type' => $participantType, 'participant_id' => $participantId]),
                 new ChatParticipant(['reference_id' => static::agentReference($agent)]),
             ])
-            ->orderByDesc('updated_at')
-            ->orderByDesc('id')
+            ->latestActivityFirst()
             ->first();
 
         return $room ? $this->conversationIdOf($room) : null;
@@ -161,8 +160,6 @@ class ChatroomConversationStore extends DatabaseConversationStore
         $chatMessage = $sender
             ? $room->sendMessageAs($sender, $content, ['metadata' => $metadata])
             : $room->sendMessage($content, ['metadata' => $metadata]);
-
-        $room->touch();
 
         return (string) $chatMessage->getKey();
     }

@@ -38,6 +38,12 @@ return [
     'can_see_messages_before_joined' => false,
 
     /**
+     * Seconds a message search through GET /messages?search= may run on MySQL or MariaDB before it is stopped and the
+     * person is asked for another word. A word found in a large share of all messages takes seconds to look up.
+     */
+    'search_time_limit' => 2,
+
+    /**
      * If true, Le Chat posts "Ana has joined the chat." and "Ana has left the chat." when people join or leave.
      *
      * If false, it posts neither. Participant events still fire, and messages you send yourself are unaffected.

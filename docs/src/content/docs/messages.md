@@ -154,6 +154,33 @@ $messages = ChatMessage::query()
 
 Note that you should prefer to use the `visibleTo` method as these internal methods are subject to change in future versions of Le Chat.
 
+### Searching messages
+The `search` scope keeps the messages that contain every word of the given text. Each word also matches the start of a longer word, so `pick hotel` finds "Where is the pickup at the hotel?":
+```php
+$messages = ChatMessage::visibleTo($teacher)
+    ->search('pick hotel')
+    ->orderByDesc('created_at')
+    ->orderByDesc('id')
+    ->cursorPaginate(50);
+```
+
+On MySQL and MariaDB the scope uses the `FULLTEXT` index that the package's `14_add_search_index_to_chat_messages_table` migration adds, so the database finds the matching messages without reading every message. On other databases it compares the text with `LIKE`, which reads every message the participant can see.
+
+What the index changes on MySQL and MariaDB:
+- Words shorter than 3 letters, and very common words such as "the" or "where" (InnoDB's default stopwords), are not in the index, so the search leaves them out. If your server has its own stopword table, words on it that aren't on InnoDB's list make the search find nothing.
+- A word that appears in a large share of all messages, such as "thanks", takes the database seconds to look up, for any participant. The [`GET /api/messages` route](/routing#get-apimessages) stops a search after `chat.search_time_limit` seconds and asks for another word, which narrows the search and makes it quick again.
+
+When you [encrypt messages at rest](#encrypting-messages-at-rest), the database holds only encrypted text, so it can't search it. `search` then throws a `LogicException`, and the route answers 422 when it is given `search`. Searching chatrooms by name keeps working: names aren't encrypted.
+
+#### Adding the search index to an existing installation
+Publish the migrations again and run them:
+```bash
+php artisan vendor:publish --tag="le-chat-migrations"
+php artisan migrate
+```
+
+Adding the first `FULLTEXT` index rebuilds `chat_messages`. On MySQL and MariaDB no message can be written while it runs: about a minute for 4 million messages on a laptop, longer on a small database server. Run it at a quiet time.
+
 ### Getting messages sent by a participant
 If you want to retrieve only the messages sent by a specific participant, you can use the `sentBy` method:
 ```php
@@ -385,6 +412,8 @@ $senderModel = $message->sender->participatingModel; // Returns the actual model
 Le Chat supports encrypting messages at rest. This means that messages are stored in an encrypted format in the database, ensuring that they are secure even if the database is compromised.
 
 Enable this feature in the [package configuration](/package-configuration) by adding the `encryptMessagesAtRest` feature.
+
+Encrypted messages can't be [searched](#searching-messages).
 
 ### Migrating existing messages to encrypted format and back
 If you have existing messages in the database that you want to encrypt, you can use the `le-chat:encrypt-messages` command to migrate them to the encrypted format:

@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
+use LogicException;
 use Mmedia\LeChat\Contracts\ChatParticipantInterface;
 use Mmedia\LeChat\Events\MessageCreated;
 use Mmedia\LeChat\Events\MessageUpdated;
@@ -50,6 +51,16 @@ final class ChatMessage extends Model
         OverwriteDeletes::runSoftDelete insteadof SoftDeletes;
         OverwriteDeletes::restore insteadof SoftDeletes;
     }
+
+    /** Shortest word in a MySQL or MariaDB FULLTEXT index (InnoDB's innodb_ft_min_token_size default). */
+    private const FULLTEXT_MIN_WORD_LENGTH = 3;
+
+    /**
+     * InnoDB's default FULLTEXT stopwords (INFORMATION_SCHEMA.INNODB_FT_DEFAULT_STOPWORD), as long as the shortest word.
+     * They are not in the index, and a search that requires one matches nothing. A server with its own stopword table
+     * (innodb_ft_server_stopword_table) skips other words.
+     */
+    private const FULLTEXT_STOPWORDS = ['about', 'are', 'com', 'for', 'from', 'how', 'that', 'the', 'this', 'und', 'was', 'what', 'when', 'where', 'who', 'will', 'with', 'www'];
 
     /** @var list<string> */
     protected $fillable = [
@@ -111,6 +122,9 @@ final class ChatMessage extends Model
                 ChatMentions::validate($message);
             }
         });
+
+        // Chatroom lists put the latest activity first (Chatroom::scopeLatestActivityFirst()).
+        self::created(fn (ChatMessage $message) => $message->chatroom()->touch());
 
         self::deleting(function (ChatMessage $message): void {
             if (Features::enabled(Features::files())) {
@@ -346,6 +360,46 @@ final class ChatMessage extends Model
             $query->getModel()->qualifyColumn('sender_id'),
             ChatParticipant::query()->ofParticipant($participant)->select('id')
         );
+    }
+
+    /**
+     * Messages that contain every word of the text, each word also matching the start of a longer word.
+     *
+     * On MySQL and MariaDB through the FULLTEXT index on `message`, which leaves out words shorter than 3 letters and
+     * stopwords such as "the", so the search leaves them out too. Elsewhere through LIKE, which reads every message.
+     *
+     * @param  Builder<ChatMessage>  $query
+     * @return Builder<ChatMessage>
+     *
+     * @throws LogicException when messages are encrypted at rest: the database holds only encrypted text.
+     */
+    public function scopeSearch(Builder $query, string $text): Builder
+    {
+        if (self::messageMode()['encrypt']) {
+            throw new LogicException('Messages encrypted at rest cannot be searched.');
+        }
+
+        $fullText = in_array($this->getConnection()->getDriverName(), ['mysql', 'mariadb'], true);
+        $words = array_filter(
+            preg_split('/[^\p{L}\p{N}]+/u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [],
+            fn (string $word): bool => ! $fullText
+                || (mb_strlen($word) >= self::FULLTEXT_MIN_WORD_LENGTH && ! in_array(mb_strtolower($word), self::FULLTEXT_STOPWORDS, true)),
+        );
+        $column = $query->qualifyColumn('message');
+
+        if ($words === []) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        if ($fullText) {
+            return $query->whereFullText($column, '+'.implode('* +', $words).'*', ['mode' => 'boolean']);
+        }
+
+        foreach ($words as $word) {
+            $query->where($column, 'like', "%{$word}%");
+        }
+
+        return $query;
     }
 
     /**

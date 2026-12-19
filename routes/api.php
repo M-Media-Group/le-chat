@@ -23,6 +23,9 @@ Route::group(['middleware' => config('chat-options.routes.middleware'), 'prefix'
     Route::apiResource('/chatrooms', $controller)
         ->names('chatrooms');
 
+    Route::get('/messages', [$controller, 'indexMessages'])
+        ->name('messages.index');
+
     Route::get('/messages/{message}', [$controller, 'showMessage'])
         ->whereNumber('message')
         ->name('messages.show');

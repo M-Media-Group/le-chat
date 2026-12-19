@@ -2,13 +2,18 @@
 
 namespace Mmedia\LeChat\Http\Controllers;
 
+use Closure;
 use Dedoc\Scramble\Attributes\BodyParameter;
 use Dedoc\Scramble\Attributes\WithRelations;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Pagination\CursorPaginator;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -24,30 +29,45 @@ use Mmedia\LeChat\Models\ChatMessage;
 use Mmedia\LeChat\Models\ChatParticipant;
 use Mmedia\LeChat\Models\Chatroom;
 use Mmedia\LeChat\Support\MessageBlocks;
+use Mmedia\LeChat\Support\StatementTimeLimit;
 
 class ChatroomController extends Controller
 {
+    /** Validation for the chatroom list's `search`. */
+    public const SEARCH_RULES = 'sometimes|string|min:2|max:100';
+
+    /** Chatrooms on one page of the list. */
+    public const CHATROOMS_PER_PAGE = 25;
+
+    /** Messages on one page of a chatroom, and in the chatroom when it is shown. */
+    public const MESSAGES_PER_PAGE = 50;
+
     /**
-     * Display a listing of the chatrooms.
+     * List the chatrooms the user is or was in, the latest activity first, by cursor.
+     *
+     * `search` keeps the chatrooms whose name, or whose participant's display name, contains it. `include_archived=0`
+     * leaves out the chatrooms the user left; their messages up to then stay readable.
      *
      * @return AnonymousResourceCollection<ChatroomResource>
+     *
+     * @response AnonymousResourceCollection<CursorPaginator<int, ChatroomResource>>
      */
     #[WithRelations(ChatroomResource::class, ['participants'])]
     public function index(Request $request): AnonymousResourceCollection
     {
         $user = $this->participantUser($request);
+        $search = $request->validate(['search' => self::SEARCH_RULES, 'cursor' => 'sometimes|string'])['search'] ?? null;
 
-        $chatrooms = Chatroom::havingParticipants([$user], true)
-            ->withParticipantsFor($user)
-            ->withLatestMessageFor($user)
-            ->withUnreadMessagesCountFor($user)
-            ->get();
+        $page = $this->chatroomPage(
+            Chatroom::havingParticipants([$user], $request->boolean('include_archived', true))->when($search !== null, fn (Builder $chatrooms) => $chatrooms->search($search)),
+            fn (Builder $chatrooms) => $chatrooms->withParticipantsFor($user)->withLatestMessageFor($user)->withUnreadMessagesCountFor($user),
+        );
 
-        return ChatroomResource::collection($chatrooms);
+        return ChatroomResource::collection($page);
     }
 
     /**
-     * Show the form for creating a new chatroom.
+     * Show a chatroom with its participants and its newest messages the user can see, oldest first.
      */
     public function show(Request $request, Chatroom $chatroom): ChatroomResource|JsonResponse
     {
@@ -55,14 +75,74 @@ class ChatroomController extends Controller
 
         $this->abortUnlessHasOrHadParticipant($chatroom, $user);
 
-        $chatroom->loadParticipantsFor($user)->load(['messages' => function ($query) use ($user) {
-            $query->visibleTo($user)->with($this->messageRelations());
-        }])
+        $chatroom->loadParticipantsFor($user)
+            ->setRelation('messages', $this->newestMessages($chatroom, $user)->limit(static::MESSAGES_PER_PAGE)->get()->reverse()->values())
             ->loadCount(['messages as unread_messages_count' => function ($query) use ($user) {
                 $query->visibleTo($user)->unreadBy($user)->withoutTrashed();
             }]);
 
         return new ChatroomResource($chatroom);
+    }
+
+    /**
+     * List the messages the user can see, the newest first, by cursor: those of `chatroom_id`, or those that contain
+     * every word of `search`, in `chatroom_id` or in every chatroom the user is or was in.
+     *
+     * A search adds `chatrooms`, the chatrooms of the messages found. It answers 422 when it takes too long, or when
+     * messages are encrypted at rest.
+     *
+     * @return AnonymousResourceCollection<MessageResource>
+     *
+     * @response array{data: list<MessageResource>, links: array{first: string|null, last: string|null, prev: string|null, next: string|null}, meta: array{path: string, per_page: int, next_cursor: string|null, prev_cursor: string|null}, chatrooms?: list<ChatroomResource>}
+     */
+    public function indexMessages(Request $request): AnonymousResourceCollection
+    {
+        $user = $this->participantUser($request);
+        $validated = $request->validate([
+            'chatroom_id' => 'required_without:search|integer',
+            'search' => Features::enabled(Features::encryptMessagesAtRest()) ? 'prohibited' : 'sometimes|string|min:3|max:100',
+            'cursor' => 'sometimes|string',
+        ], ['search.prohibited' => 'Messages encrypted at rest cannot be searched.']);
+
+        $chatroom = isset($validated['chatroom_id']) ? Chatroom::query()->findOrFail($validated['chatroom_id']) : null;
+        if ($chatroom !== null) {
+            $this->abortUnlessHasOrHadParticipant($chatroom, $user);
+        }
+        $messages = $this->newestMessages($chatroom, $user);
+
+        if (! isset($validated['search'])) {
+            return MessageResource::collection($messages->cursorPaginate(static::MESSAGES_PER_PAGE)->withQueryString());
+        }
+
+        try {
+            $page = StatementTimeLimit::run(
+                $messages->getConnection(),
+                (float) config('chat.search_time_limit', 2),
+                fn () => $messages->search($validated['search'])->cursorPaginate(static::MESSAGES_PER_PAGE)->withQueryString(),
+            );
+        } catch (QueryException $exception) {
+            throw StatementTimeLimit::exceeded($exception)
+                ? ValidationException::withMessages(['search' => 'Too many messages contain these words. Add another word.'])
+                : $exception;
+        }
+
+        $chatrooms = Chatroom::query()
+            ->whereKey($page->getCollection()->pluck('chatroom_id')->unique()->values()->all())
+            ->withParticipantsFor($user)
+            ->get();
+
+        return MessageResource::collection($page)->additional(['chatrooms' => $this->searchedChatrooms($chatrooms)]);
+    }
+
+    /**
+     * Format the chatrooms of the messages a search found. Override it to use your own resource.
+     *
+     * @param  EloquentCollection<int, Chatroom>  $chatrooms
+     * @return AnonymousResourceCollection<ChatroomResource>
+     */
+    protected function searchedChatrooms(EloquentCollection $chatrooms): AnonymousResourceCollection
+    {
+        return ChatroomResource::collection($chatrooms);
     }
 
     /**
@@ -295,6 +375,42 @@ class ChatroomController extends Controller
         }
 
         return $user;
+    }
+
+    /**
+     * One page of chatrooms, the latest activity first, by cursor. The page is picked on ids alone and then only its
+     * chatrooms are loaded through $load: per-chatroom subqueries such as withLatestMessageFor() would otherwise run for
+     * every chatroom the user is in before the page is picked.
+     *
+     * @param  Builder<Chatroom>  $chatrooms
+     * @param  Closure(Builder<Chatroom>): Builder<Chatroom>  $load
+     * @param  int|null  $perPage  chatrooms on the page, CHATROOMS_PER_PAGE if null
+     * @return CursorPaginator<int, Chatroom>
+     */
+    protected function chatroomPage(Builder $chatrooms, Closure $load, ?int $perPage = null): CursorPaginator
+    {
+        $page = $chatrooms->latestActivityFirst()
+            ->cursorPaginate($perPage ?? static::CHATROOMS_PER_PAGE, [$chatrooms->qualifyColumn('id'), $chatrooms->qualifyColumn('updated_at')])
+            ->withQueryString();
+
+        return $page->setCollection(
+            $load(Chatroom::query()->whereKey($page->getCollection()->modelKeys()))->latestActivityFirst()->get()
+        );
+    }
+
+    /**
+     * The messages the user can see, in the chatroom or in all chatrooms, the newest first.
+     *
+     * @return Builder<ChatMessage>
+     */
+    protected function newestMessages(?Chatroom $chatroom, ChatParticipantInterface $user): Builder
+    {
+        return ChatMessage::query()
+            ->when($chatroom !== null, fn (Builder $messages) => $messages->where('chatroom_id', $chatroom?->getKey()))
+            ->visibleTo($user)
+            ->with($this->messageRelations())
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
     }
 
     private function messageRelations(): array

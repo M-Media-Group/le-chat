@@ -262,6 +262,17 @@ This is a regular model that references the [Message](/messages) model, so you c
 $messages = $chatroom->messages()->visibleTo($teacher)->get(); // Returns messages that can be read by the teacher
 ```
 
+A long conversation can hold thousands of messages, so page them, the newest first:
+```php
+$messages = $chatroom->messages()
+    ->visibleTo($teacher)
+    ->orderByDesc('created_at')
+    ->orderByDesc('id')
+    ->cursorPaginate(50);
+```
+
+The `chat_messages` index on `chatroom_id` and `created_at` serves this order.
+
 ## Getting the latest message in a Chatroom
 
 You can retrieve the latest message in a chatroom using the `latestMessage` relationship:
@@ -276,6 +287,76 @@ If you need the latest message visible to a specific participant, you can use th
 $chatroom = \Mmedia\LeChat\Models\Chatroom::withLatestMessageFor($teacher)->find($chatroomId);
 
 $latestVisibleMessage = $chatroom->latestMessage; // now only the latest message visible to the participant
+```
+
+## Listing a participant's chatrooms
+To list the chatrooms a participant is in, the most recently active first, use the `havingParticipants` and `latestActivityFirst` scopes, and page the result:
+```php
+use Mmedia\LeChat\Models\Chatroom;
+
+$chatrooms = Chatroom::havingParticipants([$teacher])
+    ->latestActivityFirst()
+    ->cursorPaginate(25);
+```
+
+Sending a message in a chatroom moves its `updated_at` forward, so `latestActivityFirst()` puts the chatroom with the newest message or change first. Pass `true` as the second argument of `havingParticipants` to include chatrooms the participant left.
+
+Before version 0.9, sending a message did not move `updated_at`. When you upgrade, publish the migrations again and run them: `13_set_chatroom_activity_from_messages` sets `updated_at` to the newest message for each chatroom with a message in the last 90 days.
+
+### Searching chatrooms
+The `search` scope keeps the chatrooms whose name, or whose current participant's `display_name`, contains the given text. Letter case and accents don't matter on MySQL and MariaDB's default collations:
+```php
+$chatrooms = Chatroom::havingParticipants([$teacher])
+    ->search('anna')
+    ->latestActivityFirst()
+    ->cursorPaginate(25);
+```
+
+If your participants' names live on your own model, for example `users.name`, pass a function that adds them with `orWhere`. It receives the query on each chatroom's participants, already matching `display_name`:
+```php
+$chatrooms = Chatroom::havingParticipants([$teacher])
+    ->search('anna', fn ($participants) => $participants->orWhere(fn ($users) => $users
+        ->where('participant_type', (new User)->getMorphClass())
+        ->whereIn('participant_id', User::query()->where('name', 'like', '%anna%')->select('id'))))
+    ->latestActivityFirst()
+    ->cursorPaginate(25);
+```
+
+Each search reads the participants of every chatroom the participant is in: about one and a half seconds for someone in 65,000 chatrooms on MariaDB on a laptop. Wait until the person stops typing before you send it.
+
+### Loading the latest message and unread count for a page
+`withLatestMessageFor` and `withUnreadMessagesCountFor` add a subquery for each chatroom. Combined with `latestActivityFirst()` in one query, the database runs them for every chatroom the participant is in before it picks the page, which gets slow for someone in thousands of chatrooms. Pick the page first, then load only its chatrooms:
+```php
+$page = Chatroom::havingParticipants([$teacher])
+    ->latestActivityFirst()
+    ->cursorPaginate(25, ['id', 'updated_at']);
+
+$page->setCollection(Chatroom::query()
+    ->whereKey($page->getCollection()->modelKeys())
+    ->withLatestMessageFor($teacher)
+    ->withUnreadMessagesCountFor($teacher)
+    ->latestActivityFirst()
+    ->get());
+```
+
+The package's [`GET /api/chatrooms` route](/routing#get-apichatrooms) works this way. If you [extend its controller](/routing#configuration), its `chatroomPage()` method does the same for your own query: pass the chatrooms to list, and a function that adds what each chatroom on the page should load. It orders the chatrooms with `latestActivityFirst()` itself. A third argument changes the page size from 25:
+```php
+use Mmedia\LeChat\Http\Controllers\ChatroomController as LeChatController;
+
+class ChatroomController extends LeChatController
+{
+    public function index(Request $request): AnonymousResourceCollection
+    {
+        $user = $request->user();
+
+        $page = $this->chatroomPage(
+            Chatroom::havingParticipants([$user], true),
+            fn ($chatrooms) => $chatrooms->with('participants')->withLatestMessageFor($user),
+        );
+
+        return MyChatroomResource::collection($page);
+    }
+}
 ```
 
 ## Marking chatrooms as read

@@ -1,0 +1,44 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+
+return new class extends Migration
+{
+    /** Chatrooms per update. Each reads its chatrooms' messages through the chatroom_id, created_at index. */
+    private const CHATROOMS_PER_UPDATE = 1000;
+
+    /** Chatrooms with a message this recent are caught up; older ones keep their updated_at, below them in lists. */
+    private const DAYS = 90;
+
+    /**
+     * From 0.9 on a new message moves its chatroom's updated_at forward, which orders chatroom lists. Set updated_at
+     * to the newest message for the chatrooms whose last message came after it. Safe to run again.
+     */
+    public function up(): void
+    {
+        $since = now()->subDays(self::DAYS);
+        $newestMessage = DB::table('chat_messages')
+            ->selectRaw('max(created_at)')
+            ->whereColumn('chat_messages.chatroom_id', 'chatrooms.id');
+        $lastId = (int) DB::table('chatrooms')->max('id');
+
+        for ($from = 1; $from <= $lastId; $from += self::CHATROOMS_PER_UPDATE) {
+            DB::table('chatrooms')
+                ->whereBetween('id', [$from, $from + self::CHATROOMS_PER_UPDATE - 1])
+                ->whereExists(fn (Builder $messages) => $messages->selectRaw('1')
+                    ->from('chat_messages')
+                    ->whereColumn('chat_messages.chatroom_id', 'chatrooms.id')
+                    ->where('chat_messages.created_at', '>=', $since)
+                    ->where(fn (Builder $newer) => $newer->whereColumn('chat_messages.created_at', '>', 'chatrooms.updated_at')
+                        ->orWhereNull('chatrooms.updated_at')))
+                ->update(['updated_at' => DB::raw('('.$newestMessage->toSql().')')]);
+        }
+    }
+
+    public function down(): void
+    {
+        // updated_at before the migration is not kept: newer activity is still correct after a rollback.
+    }
+};

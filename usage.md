@@ -496,12 +496,12 @@ php artisan vendor:publish --tag="le-chat-routes"
 Currently the package uses the `api` and `auth:sanctum` middleware for the API routes. If you need to change this, you should override the routes in your application.
 
 ### GET /api/chatrooms
-This route is used to get all chatrooms for the authenticated user, along with the participants and latest message.
+This route lists the authenticated user's chatrooms, 25 at a time by cursor, the most recently active first, along with the participants and latest message. `search` finds chatrooms by name or participant display name. See the Routing page of the docs.
 
 This will also return chatrooms the user was a participant in but is no longer a participant of. The latest message returned is the latest message that can be read by the user.
 
 ### GET /api/chatrooms/{chatroom}
-This route is used to get a specific chatroom by its ID for the authenticated user. It will return the chatroom with its participants and all messages visible to the user.
+This route is used to get a specific chatroom by its ID for the authenticated user. It will return the chatroom with its participants and its newest 50 messages visible to the user. `GET /api/messages?chatroom_id=` pages through older ones, and `GET /api/messages?search=` searches messages.
 
 Authenticated users can only access chatrooms they are a participant of, or have been a participant of in the past.
 

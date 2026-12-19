@@ -78,6 +78,15 @@ it('exports typed schemas for the chat API', function () {
         ->values()
         ->all();
     $sendMessageErrorSchema = $spec['paths']['/messages']['post']['responses']['400']['content']['application/json']['schema'];
+    $parameters = fn (string $path) => collect($spec['paths'][$path]['get']['parameters'])->keyBy('name');
+    $messageListSchema = $spec['paths']['/messages']['get']['responses']['200']['content']['application/json']['schema'];
+
+    expect($chatroomListSchema['properties']['meta']['properties'])->toHaveKeys(['next_cursor', 'prev_cursor', 'per_page'])
+        ->and($parameters('/chatrooms')->keys()->all())->toContain('search', 'include_archived', 'cursor')
+        ->and($parameters('/messages')->keys()->all())->toContain('chatroom_id', 'search', 'cursor')
+        ->and($messageListSchema['properties']['data']['items']['$ref'])->toBe('#/components/schemas/MessageResource')
+        ->and($messageListSchema['properties']['meta']['properties'])->toHaveKey('next_cursor')
+        ->and($messageListSchema['properties']['chatrooms']['items']['$ref'])->toBe('#/components/schemas/ChatroomResource');
 
     expect($approvalSchema['properties']['id']['type'])->toBe('integer')
         ->and($approvalSchema['properties']['status']['type'])->toBe('string')

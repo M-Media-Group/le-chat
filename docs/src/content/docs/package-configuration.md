@@ -18,6 +18,13 @@ This creates `config/chat.php`. The file contains the defaults; this page explai
 
 `chat.can_see_messages_before_joined` defaults to `false`. Its value is copied to each new room, and each room copies its own value to new participant memberships. Changing this configuration does not update existing rooms or memberships. Visibility reads the membership's stored boolean, not this configuration. See [history access](/messages#history-access-per-room-and-participant) for room and membership setters.
 
+## Message search time limit
+`search_time_limit` is how many seconds a [message search](/messages#searching-messages) through `GET /api/messages?search=` may run on MySQL or MariaDB, 2 by default. A longer search is stopped, and the route answers 422 asking for another word. Other databases have no limit.
+
+```php
+'search_time_limit' => 2,
+```
+
 ## Join and leave messages
 
 Le Chat posts `Ana has joined the chat.` and `Ana has left the chat.` when people join or leave a chatroom. To stop posting them, set this in `config/chat.php`:

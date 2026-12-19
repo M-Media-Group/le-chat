@@ -33,61 +33,97 @@ These routes are available only when `Features::files()` is enabled.
 The staged upload flow verifies the stored bytes against the declared size, checksum, and MIME type before marking a file ready. Ready means verified, not malware-scanned. Only its uploader can complete or share it.
 
 ### GET /api/chatrooms
-Retrieves a list of all chatrooms that the authenticated user is a participant in or was a participant in previously. This route is useful for displaying a list of chatrooms in your application. It includes the latest_message visible to the user, the participants, and the unread messages count.
+Lists the chatrooms the authenticated user is in or was in, 25 at a time, the most recently active first. Each chatroom includes the `latest_message` visible to the user, the `participants`, and the `unread_messages_count`.
+
+A chatroom's `updated_at` moves forward whenever a message is sent in it, so "most recently active" means the newest message or change. A chatroom that gets a new message moves to the first page: when your app receives a [`MessageCreated` broadcast](/broadcasting) for a chatroom further down the list, move it to the top.
+
+To load the next page, send `meta.next_cursor` back as `cursor`:
+
+```
+GET /api/chatrooms?cursor=eyJ1cGRhdGVkX2F0Ijo...
+```
+
+`meta.next_cursor` is `null` on the last page.
+
+To find a chatroom, pass `search`, from 2 to 100 characters. It matches chatrooms whose name, or whose participant's `display_name`, contains the text. The links in the response keep `search`, so the next page stays filtered:
+
+```
+GET /api/chatrooms?search=anna
+```
+
+The list includes the chatrooms the authenticated user left, so they can still read the messages from before they left. To show only the chatrooms they are in now, for example to keep the left ones under an "Archived" heading, pass `include_archived=0`:
+
+```
+GET /api/chatrooms?include_archived=0
+```
 
 `participants` lists the people in the room now. If the authenticated user left the room, their own participant is included too, with `deleted_at` set to when they left. See [showing participants to someone who left](/chatrooms#showing-participants-to-someone-who-left).
 ```json
-[
-    {
-        "id": 1,
-        "name": null,
-        "latest_message": {
-            "id": 68,
-            "message": "Ok, thanks!",
-            "chatroom_id": 1,
-            "sender_id": 2,
-            "created_at": "2025-07-19T17:38:16.000000Z",
-            "updated_at": "2025-07-19T17:38:16.000000Z",
-            "deleted_at": null,
-            "sender": {
-                "id": 2,
-                "participant_id": 1,
-                "participant_type": "App\\Models\\User",
-                "display_name": "Test User",
-                "avatar_url": "https://www.gravatar.com/avatar/55502f40dc8b7c769880b10874abc9d0?d=initials",
-                "created_at": "2025-07-18T08:43:55.000000Z",
+{
+    "data": [
+        {
+            "id": 1,
+            "name": null,
+            "latest_message": {
+                "id": 68,
+                "message": "Ok, thanks!",
+                "chatroom_id": 1,
+                "sender_id": 2,
+                "created_at": "2025-07-19T17:38:16.000000Z",
+                "updated_at": "2025-07-19T17:38:16.000000Z",
                 "deleted_at": null,
-                "chatroom_id": 1
-            }
-        },
-        "created_at": "2025-07-18T08:43:55.000000Z",
-        "updated_at": "2025-07-18T08:43:55.000000Z",
-        "description": null,
-        "participants": [
-            {
-                "id": 1,
-                "participant_id": 7,
-                "participant_type": "App\\Models\\User",
-                "display_name": "Juvenal Hyatt DDS",
-                "avatar_url": "https://www.gravatar.com/avatar/5e1e4a49591f7b00b8657807dcb44028?d=initials",
-                "created_at": "2025-07-18T08:43:55.000000Z",
-                "deleted_at": null,
-                "chatroom_id": 1
+                "sender": {
+                    "id": 2,
+                    "participant_id": 1,
+                    "participant_type": "App\\Models\\User",
+                    "display_name": "Test User",
+                    "avatar_url": "https://www.gravatar.com/avatar/55502f40dc8b7c769880b10874abc9d0?d=initials",
+                    "created_at": "2025-07-18T08:43:55.000000Z",
+                    "deleted_at": null,
+                    "chatroom_id": 1
+                }
             },
-            {
-                "id": 2,
-                "participant_id": 1,
-                "participant_type": "App\\Models\\User",
-                "display_name": "Test User",
-                "avatar_url": "https://www.gravatar.com/avatar/55502f40dc8b7c769880b10874abc9d0?d=initials",
-                "created_at": "2025-07-18T08:43:55.000000Z",
-                "deleted_at": null,
-                "chatroom_id": 1
-            }
-        ],
-        "unread_messages_count": 0
+            "created_at": "2025-07-18T08:43:55.000000Z",
+            "updated_at": "2025-07-18T08:43:55.000000Z",
+            "description": null,
+            "participants": [
+                {
+                    "id": 1,
+                    "participant_id": 7,
+                    "participant_type": "App\\Models\\User",
+                    "display_name": "Juvenal Hyatt DDS",
+                    "avatar_url": "https://www.gravatar.com/avatar/5e1e4a49591f7b00b8657807dcb44028?d=initials",
+                    "created_at": "2025-07-18T08:43:55.000000Z",
+                    "deleted_at": null,
+                    "chatroom_id": 1
+                },
+                {
+                    "id": 2,
+                    "participant_id": 1,
+                    "participant_type": "App\\Models\\User",
+                    "display_name": "Test User",
+                    "avatar_url": "https://www.gravatar.com/avatar/55502f40dc8b7c769880b10874abc9d0?d=initials",
+                    "created_at": "2025-07-18T08:43:55.000000Z",
+                    "deleted_at": null,
+                    "chatroom_id": 1
+                }
+            ],
+            "unread_messages_count": 0
+        }
+    ],
+    "links": {
+        "first": null,
+        "last": null,
+        "prev": null,
+        "next": "https://example.com/api/chatrooms?cursor=eyJ1cGRhdGVkX2F0Ijo..."
+    },
+    "meta": {
+        "path": "https://example.com/api/chatrooms",
+        "per_page": 25,
+        "next_cursor": "eyJ1cGRhdGVkX2F0Ijo...",
+        "prev_cursor": null
     }
-]
+}
 ```
 
 ### POST /api/chatrooms
@@ -102,7 +138,7 @@ Creates a new chatroom with the authenticated user as a participant.
 
 
 ### GET /api/chatrooms/{chatroom}
-Retrieves a specific chatroom by its ID. This route is useful for displaying the details of a chatroom, including its participants and messages. As in the list, `participants` includes the authenticated user's own participant, with `deleted_at` set, if they left.
+Retrieves a specific chatroom by its ID, with its participants and its newest 50 messages the authenticated user can see, oldest first. To show older messages, use [`GET /api/messages`](#get-apimessages). As in the list, `participants` includes the authenticated user's own participant, with `deleted_at` set, if they left.
 
 ```json
 {
@@ -132,6 +168,31 @@ Updates the specified chatroom. Only an admin participant can update it. The req
 
 ### POST /api/chatrooms/{chatroom}/mark-as-read
 Marks a chatroom as read for the authenticated user.
+
+### GET /api/messages
+Lists the messages of one chatroom that the authenticated user can see, 50 at a time, the newest first. Pass the chatroom as `chatroom_id`. The authenticated user must be in the chatroom, or have been in it.
+
+```
+GET /api/messages?chatroom_id=11
+```
+
+To load older messages, send `meta.next_cursor` back as `cursor`, as for [`GET /api/chatrooms`](#get-apichatrooms):
+
+```
+GET /api/messages?chatroom_id=11&cursor=eyJjcmVhdGVkX2F0Ijo...
+```
+
+Each item in `data` is formatted like [`GET /api/messages/{message}`](#get-apimessagesmessage). The first page holds the same messages as `messages` in [`GET /api/chatrooms/{chatroom}`](#get-apichatroomschatroom), in the opposite order.
+
+To find messages, pass `search`, from 3 to 100 characters, with or without `chatroom_id`. Without `chatroom_id` it searches every chatroom the authenticated user is in or was in. A message matches when it contains every word, each word also matching the start of a longer word, as the [`search` scope](/messages#searching-messages) describes. The response adds `chatrooms`: the chatrooms of the messages found, with their `participants`, so you can show where each message was said. Find a message's chatroom by its `chatroom_id`. If you [extend the controller](#configuration), override `searchedChatrooms()` to format them with your own resource:
+
+```
+GET /api/messages?search=pick%20hotel
+```
+
+The route answers 422 with an error on `search` when:
+- the search runs longer than [`chat.search_time_limit`](/package-configuration#message-search-time-limit) seconds, which happens with a word found in a large share of all messages. The error asks for another word.
+- messages are [encrypted at rest](/messages#encrypting-messages-at-rest), because the database can't search encrypted text.
 
 ### GET /api/messages/{message}
 Retrieves a single message, formatted with the `MessageResource`. The message must be visible to the authenticated user. Use this to load the full message when a [broadcasted payload was trimmed](/broadcasting#broadcasted-data).
