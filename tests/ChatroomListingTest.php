@@ -169,12 +169,13 @@ it('adds participant matches of the app to the search', function () {
     expect($found)->toBe([$withBen->id]);
 });
 
-it('leaves out the chatrooms the viewer left when asked to', function () {
+it('lists only the chatrooms the viewer left with archived=true, only the others with archived=false', function () {
     [$current, $left] = roomsForAna($this, 2);
     $left->removeParticipant($this->ana);
 
     $this->actingAs($this->ana);
 
     expect($this->getJson('/api/chatrooms')->assertOk()->json('data.*.id'))->toBe([$left->id, $current->id])
-        ->and($this->getJson('/api/chatrooms?include_archived=0')->assertOk()->json('data.*.id'))->toBe([$current->id]);
+        ->and($this->getJson('/api/chatrooms?archived=true')->assertOk()->json('data.*.id'))->toBe([$left->id])
+        ->and($this->getJson('/api/chatrooms?archived=false')->assertOk()->json('data.*.id'))->toBe([$current->id]);
 });

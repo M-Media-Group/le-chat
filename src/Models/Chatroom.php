@@ -447,6 +447,24 @@ final class Chatroom extends Model
     }
 
     /**
+     * Chatrooms the participant is in or was in. With $archived, only those they left (true) or are still in (false).
+     *
+     * @param  Builder<static>  $query
+     * @return Builder<static>
+     */
+    public function scopeOfParticipant(Builder $query, ChatParticipantInterface $participant, ?bool $archived = null): Builder
+    {
+        if ($archived !== true) {
+            return $query->havingParticipants([$participant], $archived === null);
+        }
+
+        return $query->whereIn(
+            $query->getModel()->getQualifiedKeyName(),
+            ChatParticipant::query()->ofParticipant($participant)->onlyTrashed()->select('chatroom_id')
+        );
+    }
+
+    /**
      * Get the chatrooms that have exactly the given participants.
      *
      * @param  Builder<static>  $query

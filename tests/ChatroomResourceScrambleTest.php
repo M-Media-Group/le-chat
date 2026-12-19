@@ -82,7 +82,7 @@ it('exports typed schemas for the chat API', function () {
     $messageListSchema = $spec['paths']['/messages']['get']['responses']['200']['content']['application/json']['schema'];
 
     expect($chatroomListSchema['properties']['meta']['properties'])->toHaveKeys(['next_cursor', 'prev_cursor', 'per_page'])
-        ->and($parameters('/chatrooms')->keys()->all())->toContain('search', 'include_archived', 'cursor')
+        ->and($parameters('/chatrooms')->keys()->all())->toContain('search', 'archived', 'cursor')
         ->and($parameters('/messages')->keys()->all())->toContain('chatroom_id', 'search', 'cursor')
         ->and($messageListSchema['properties']['data']['items']['$ref'])->toBe('#/components/schemas/MessageResource')
         ->and($messageListSchema['properties']['meta']['properties'])->toHaveKey('next_cursor')

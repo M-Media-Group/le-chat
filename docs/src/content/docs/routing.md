@@ -51,10 +51,11 @@ To find a chatroom, pass `search`, from 2 to 100 characters. It matches chatroom
 GET /api/chatrooms?search=anna
 ```
 
-The list includes the chatrooms the authenticated user left, so they can still read the messages from before they left. To show only the chatrooms they are in now, for example to keep the left ones under an "Archived" heading, pass `include_archived=0`:
+The list includes the chatrooms the authenticated user left, so they can still read the messages from before they left. To list them apart, for example under an "Archived" heading, pass `archived`: `true` lists only the chatrooms they left, `false` only those they are in now:
 
 ```
-GET /api/chatrooms?include_archived=0
+GET /api/chatrooms?archived=false
+GET /api/chatrooms?archived=true
 ```
 
 `participants` lists the people in the room now. If the authenticated user left the room, their own participant is included too, with `deleted_at` set to when they left. See [showing participants to someone who left](/chatrooms#showing-participants-to-someone-who-left).

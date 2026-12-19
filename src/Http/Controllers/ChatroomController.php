@@ -4,6 +4,7 @@ namespace Mmedia\LeChat\Http\Controllers;
 
 use Closure;
 use Dedoc\Scramble\Attributes\BodyParameter;
+use Dedoc\Scramble\Attributes\QueryParameter;
 use Dedoc\Scramble\Attributes\WithRelations;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -45,21 +46,22 @@ class ChatroomController extends Controller
     /**
      * List the chatrooms the user is or was in, the latest activity first, by cursor.
      *
-     * `search` keeps the chatrooms whose name, or whose participant's display name, contains it. `include_archived=0`
-     * leaves out the chatrooms the user left; their messages up to then stay readable.
+     * `search` keeps the chatrooms whose name, or whose participant's display name, contains it. `archived=true`
+     * keeps only the chatrooms the user left, whose messages up to then stay readable; `archived=false` only the others.
      *
      * @return AnonymousResourceCollection<ChatroomResource>
      *
      * @response AnonymousResourceCollection<CursorPaginator<int, ChatroomResource>>
      */
     #[WithRelations(ChatroomResource::class, ['participants'])]
+    #[QueryParameter('archived', description: '`true`: only the chatrooms the user left. `false`: only those they are in. Absent: both.', type: 'bool')]
     public function index(Request $request): AnonymousResourceCollection
     {
         $user = $this->participantUser($request);
         $search = $request->validate(['search' => self::SEARCH_RULES, 'cursor' => 'sometimes|string'])['search'] ?? null;
 
         $page = $this->chatroomPage(
-            Chatroom::havingParticipants([$user], $request->boolean('include_archived', true))->when($search !== null, fn (Builder $chatrooms) => $chatrooms->search($search)),
+            Chatroom::ofParticipant($user, $request->filled('archived') ? $request->boolean('archived') : null)->when($search !== null, fn (Builder $chatrooms) => $chatrooms->search($search)),
             fn (Builder $chatrooms) => $chatrooms->withParticipantsFor($user)->withLatestMessageFor($user)->withUnreadMessagesCountFor($user),
         );
 

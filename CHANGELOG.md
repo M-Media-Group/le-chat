@@ -2,6 +2,11 @@
 
 All notable changes to `le-chat` will be documented in this file.
 
+## 0.9.1 - 2026-12-19
+
+- `GET /chatrooms?archived=true` lists only the chatrooms the user left, `archived=false` only those they are in. It replaces 0.9.0's `include_archived`, released earlier the same day. Without `archived` the list holds both, as before.
+- New `Chatroom::ofParticipant($participant, archived: ?bool)` scope.
+
 ## 0.9.0 - 2026-12-19
 
 - **Breaking:** `GET /chatrooms` returns 25 chatrooms at a time, the most recently active first, by cursor: send `meta.next_cursor` back as `cursor` for the next page. It used to return every chatroom at once.

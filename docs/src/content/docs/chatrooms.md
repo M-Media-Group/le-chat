@@ -299,7 +299,12 @@ $chatrooms = Chatroom::havingParticipants([$teacher])
     ->cursorPaginate(25);
 ```
 
-Sending a message in a chatroom moves its `updated_at` forward, so `latestActivityFirst()` puts the chatroom with the newest message or change first. Pass `true` as the second argument of `havingParticipants` to include chatrooms the participant left.
+Sending a message in a chatroom moves its `updated_at` forward, so `latestActivityFirst()` puts the chatroom with the newest message or change first. To list the chatrooms the participant left too, or only those, use `ofParticipant` instead of `havingParticipants`:
+```php
+Chatroom::ofParticipant($teacher);                  // the chatrooms they are in or left
+Chatroom::ofParticipant($teacher, archived: true);  // only the chatrooms they left
+Chatroom::ofParticipant($teacher, archived: false); // only the chatrooms they are in
+```
 
 Before version 0.9, sending a message did not move `updated_at`. When you upgrade, publish the migrations again and run them: `13_set_chatroom_activity_from_messages` sets `updated_at` to the newest message for each chatroom with a message in the last 90 days.
 
